@@ -1,0 +1,82 @@
+name: Build DroidLlama Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - droidllama-vulkan-ci
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout DroidLlama
+        uses: actions/checkout@v4
+        with:
+          submodules: false
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Install Android build dependencies
+        shell: bash
+        run: |
+          yes | sdkmanager --licenses
+          sdkmanager \
+            "platform-tools" \
+            "platforms;android-37" \
+            "ndk;27.1.12297006" \
+            "cmake;3.22.1"
+
+          echo "ANDROID_NDK=$ANDROID_HOME/ndk/27.1.12297006" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.1.12297006" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/27.1.12297006" >> "$GITHUB_ENV"
+
+          test -x "$ANDROID_HOME/ndk/27.1.12297006/shader-tools/linux-x86_64/glslc"
+
+      - name: Restore pinned native dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd app/src/main/cpp/third_party
+
+          git clone https://github.com/KhronosGroup/OpenCL-Headers.git OpenCL-Headers
+          git -C OpenCL-Headers checkout --detach 15b536b7fbe1098cea462a27db496b287ac89b63
+
+          git clone https://github.com/KhronosGroup/OpenCL-ICD-Loader.git OpenCL-ICD-Loader
+          git -C OpenCL-ICD-Loader checkout --detach 45cdbda4ddd31c324e32a744f112087c42da18f7
+
+          git clone https://github.com/KhronosGroup/SPIRV-Headers.git SPIRV-Headers
+          git -C SPIRV-Headers checkout --detach 0d25db97cb9b8f725e4c95e4553001710e7fc39d
+
+          git clone https://github.com/KhronosGroup/Vulkan-Headers.git Vulkan-Headers
+          git -C Vulkan-Headers checkout --detach b51f6b865c18fc5b33990d12f75e8dfd672cede6
+
+          git clone https://github.com/ggml-org/llama.cpp.git llama.cpp
+          git -C llama.cpp checkout --detach b0539c43ed13b16bf0d8a0840646faea65469702
+
+          echo "=== VERIFIED LLAMA REVISION ==="
+          git -C llama.cpp rev-parse HEAD
+
+      - name: Build debug APK
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon --stacktrace :app:assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: DroidLlama-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
