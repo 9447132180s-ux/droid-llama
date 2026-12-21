@@ -31,7 +31,7 @@ jobs:
       - name: Install Android build dependencies
         shell: bash
         run: |
-          yes | sdkmanager --licenses
+          sdkmanager --licenses <<< "y"
           sdkmanager \
             "platform-tools" \
             "platforms;android-37" \
