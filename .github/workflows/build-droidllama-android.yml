@@ -69,6 +69,19 @@ jobs:
 
           echo "=== VERIFIED LLAMA REVISION ==="
           git -C llama.cpp rev-parse HEAD
+          python3 - <<'PATCH'
+          from pathlib import Path
+
+          p = Path("llama.cpp/ggml/src/ggml-vulkan/CMakeLists.txt")
+          s = p.read_text()
+          anchor = "target_link_libraries(ggml-vulkan PRIVATE Vulkan::Vulkan)"
+          if s.count(anchor) != 1:
+              raise SystemExit("Expected Vulkan link anchor exactly once; refusing patch")
+          s = s.replace(anchor, anchor + "\ntarget_link_libraries(ggml-vulkan PRIVATE SPIRV-Headers::SPIRV-Headers)")
+          p.write_text(s)
+          print("SPIRV-Headers target linked to ggml-vulkan")
+          PATCH
+          grep -n -A1 'target_link_libraries(ggml-vulkan PRIVATE Vulkan::Vulkan)' "$GITHUB_WORKSPACE/app/src/main/cpp/third_party/llama.cpp/ggml/src/ggml-vulkan/CMakeLists.txt"
 
       - name: Build debug APK
         run: |
